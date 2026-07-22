@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>제곱근 스피드런 🏆 — 실시간 반 대결 & 캔바시트 DB 모드</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            gold: '#f9d423',
+                            red: '#ff4e50',
+                            teal: '#4ecdc4',
+                            purple: '#a855f7',
+                            darkBg: '#0b0f19'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans KR', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet">
+
+    <!-- Lucide Icons & Canvas Confetti -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', system-ui, sans-serif;
+            background: radial-gradient(circle at top, #1e1b4b, #0f172a 60%, #020617);
+            min-height: 100vh;
+            color: #f8fafc;
+        }
+
+        .card {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 24px;
+        }
+
+        .screen { display: none; }
+        .screen.active { display: block; }
+
+        .title-gradient {
+            background: linear-gradient(90deg, #f9d423, #ff4e50, #a855f7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .mono-num { font-family: 'JetBrains Mono', monospace; }
+
+        /* Toast animation */
+        #toastContainer { pointer-events: none; }
+        .toast-msg {
+            animation: toastIn 0.3s ease-out forwards, toastOut 0.3s ease-in 2.7s forwards;
+        }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(-20px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes toastOut {
+            from { opacity: 1; transform: translateY(0) scale(1); }
+            to { opacity: 0; transform: translateY(-20px) scale(0.95); }
+        }
+
+        /* Pulse live indicator */
+        .pulse-dot {
+            box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
+            animation: pulse-green 1.8s infinite;
+        }
+        @keyframes pulse-green {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.4); }
+    </style>
+</head>
+<body class="p-3 sm:p-6 md:p-8 flex flex-col items-center justify-start min-h-screen relative antialiased selection:bg-amber-400 selection:text-slate-950">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+    <!-- Victory Overlay Modal -->
+    <div id="overlay" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-40 opacity-0 pointer-events-none transition-all duration-300 p-4">
+        <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border-2 border-amber-400/50 rounded-3xl p-6 sm:p-8 text-center max-w-md w-full shadow-2xl transform scale-95 transition-all duration-300" id="clearCard">
+            <div class="text-5xl sm:text-6xl mb-2" id="clEmoji">🎉</div>
+            <div class="text-2xl font-black text-amber-300 mb-1" id="clName">홍길동님 정답!</div>
+            <div class="text-xs text-slate-400 mb-4" id="clMsg">3.5초 소요 · 실시간 DB 등록 완료</div>
+            
+            <div class="my-3 py-3 px-4 bg-slate-950/60 rounded-2xl border border-white/10">
+                <div class="text-5xl font-black text-amber-400 mono-num" id="clTries">0</div>
+                <div class="text-xs text-slate-400 font-semibold mt-1">번 만에 정답 성공!</div>
+            </div>
+
+            <div class="p-3.5 bg-slate-900/80 rounded-xl border border-amber-400/20 text-xs text-slate-300 leading-relaxed mb-6 text-left mono-num" id="clMath"></div>
+
+            <div class="flex gap-2">
+                <button onclick="closeOverlay('rank')" class="flex-1 py-3 rounded-xl font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 shadow-lg transition text-xs sm:text-sm">
+                    실시간 순위표
+                </button>
+                <button onclick="closeOverlay('sheet')" class="flex-1 py-3 rounded-xl font-bold text-slate-100 bg-indigo-600 hover:bg-indigo-500 shadow-lg transition text-xs sm:text-sm flex items-center justify-center gap-1">
+                    <i data-lucide="table" class="w-4 h-4"></i>
+                    <span>캔바시트 DB</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Navigation / Status Bar -->
+    <header class="w-full max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3 mb-6 bg-slate-900/80 border border-white/10 rounded-2xl p-3 sm:px-5">
+        <div class="flex items-center gap-2 cursor-pointer" onclick="goHome()">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 flex items-center justify-center text-slate-950 font-black shadow-lg">
+                √
+            </div>
+            <div>
+                <h1 class="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-1.5">
+                    제곱근 스피드런
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-300 border border-indigo-400/30 font-semibold">LIVE DB</span>
+                </h1>
+                <p class="text-[11px] text-slate-400">실시간 클래스 대결 &amp; 캔바시트 연동</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Room Badge -->
+            <div id="roomBadge" class="hidden flex items-center gap-2 px-3 py-1.5 bg-indigo-500/20 border border-indigo-500/40 rounded-xl text-xs font-bold text-indigo-300">
+                <span class="w-2 h-2 rounded-full pulse-dot bg-green-400 inline-block"></span>
+                <span>방 번호: <strong class="mono-num text-amber-300" id="roomBadgeCode">-</strong></span>
+            </div>
+
+            <!-- View Canvas Sheet Toggle Button -->
+            <button onclick="toggleSheetModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-300 transition flex items-center gap-1.5">
+                <i data-lucide="table" class="w-4 h-4 text-emerald-400"></i>
+                <span class="hidden sm:inline">캔바시트 DB</span>
+            </button>
+
+            <!-- Audio Toggle -->
+            <button id="soundToggle" onclick="toggleSound()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-bold transition">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- App Main Container -->
+    <main class="w-full max-w-5xl mx-auto flex flex-col gap-6 flex-1">
+
+        <!-- SCREEN 1: Home Mode Choice (Teacher vs Student) -->
+        <section class="screen active max-w-2xl mx-auto w-full" id="homeScreen">
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    실시간 수학 클래스 데이터베이스 연동
+                </div>
+                <h2 class="text-3xl sm:text-4xl font-black title-gradient">실시간 제곱근 스피드런</h2>
+                <p class="text-xs sm:text-sm text-slate-400 mt-2">선생님이 방을 생성하고, 학생들은 실시간으로 정사각형 한 변의 길이를 맞추며 경쟁합니다!</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                <!-- Teacher Button -->
+                <button onclick="show('teacherSetupScreen')" class="card p-6 text-left hover:border-amber-400/50 transition-all hover:-translate-y-1 group relative overflow-hidden">
+                    <div class="w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-400/40 text-amber-300 flex items-center justify-center mb-4 group-hover:scale-110 transition">
+                        <i data-lucide="presentation" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-white mb-1">선생님 모드</h3>
+                    <p class="text-xs text-slate-400">대결 방을 개설하고 실시간 현황판 및 캔바시트 DB를 관제합니다.</p>
+                    <div class="mt-4 flex items-center text-xs font-bold text-amber-300 gap-1">
+                        <span>방 개설하기</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </div>
+                </button>
+
+                <!-- Student Button -->
+                <button onclick="show('studentJoinScreen')" class="card p-6 text-left hover:border-teal-400/50 transition-all hover:-translate-y-1 group relative overflow-hidden">
+                    <div class="w-12 h-12 rounded-2xl bg-teal-400/20 border border-teal-400/40 text-teal-300 flex items-center justify-center mb-4 group-hover:scale-110 transition">
+                        <i data-lucide="gamepad-2" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-white mb-1">학생 도전 모드</h3>
+                    <p class="text-xs text-slate-400">선생님이 공유한 방 번호로 입장하여 스피드런에 도전합니다.</p>
+                    <div class="mt-4 flex items-center text-xs font-bold text-teal-300 gap-1">
+                        <span>대결 참가하기</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Active Rooms Quick List -->
+            <div class="card p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-green-400 pulse-dot"></span>
+                        현재 진행 중인 대결 방
+                    </h4>
+                    <span class="text-[11px] text-indigo-400 font-semibold" id="roomCountText">0개 개설됨</span>
+                </div>
+                <div class="space-y-2 max-h-48 overflow-y-auto pr-1" id="activeRoomsList">
+                    <div class="text-xs text-slate-500 text-center py-4">불러오는 중...</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SCREEN 2: Teacher Setup Screen -->
+        <section class="screen max-w-lg mx-auto w-full" id="teacherSetupScreen">
+            <div class="text-center mb-6">
+                <h2 class="text-2xl font-black title-gradient flex items-center justify-center gap-2">
+                    <i data-lucide="settings" class="w-6 h-6 text-amber-400"></i>
+                    새 대결 방 만들기
+                </h2>
+                <p class="text-xs text-slate-400 mt-1">방 이름, 목표 넓이, 오차범위를 설정하여 실시간 대결을 개설하세요.</p>
+            </div>
+
+            <div class="card p-6 flex flex-col gap-5 shadow-2xl">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">🏫 방 / 반 이름 (또는 코드)</label>
+                    <input class="w-full bg-slate-950/80 border-2 border-white/15 rounded-xl px-4 py-3 text-lg font-bold text-amber-300 outline-none focus:border-amber-400 transition"
+                           type="text" id="setupRoomId" placeholder="예: 3학년1반 또는 ROOM301" maxlength="15"/>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">📐 목표 넓이 (Target Area)</label>
+                    <input class="w-full bg-slate-950/80 border-2 border-white/15 rounded-xl px-4 py-3 text-2xl font-bold text-amber-300 outline-none focus:border-amber-400 transition mono-num"
+                           type="number" id="setupTargetInput" placeholder="예: 10" min="1" max="10000" step="1"/>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">🎯 허용 오차 난이도</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button class="prec-btn selected p-2.5 rounded-xl border-2 border-amber-400 bg-amber-400/15 text-amber-300 font-bold text-xs transition" data-prec="0.1" onclick="selectPrec(this)">
+                            ±0.1<br><span class="text-[10px] opacity-75 font-normal">쉬움</span>
+                        </button>
+                        <button class="prec-btn p-2.5 rounded-xl border-2 border-white/15 bg-white/5 text-slate-400 font-bold text-xs hover:border-slate-500 transition" data-prec="0.01" onclick="selectPrec(this)">
+                            ±0.01<br><span class="text-[10px] opacity-75 font-normal">보통</span>
+                        </button>
+                        <button class="prec-btn p-2.5 rounded-xl border-2 border-white/15 bg-white/5 text-slate-400 font-bold text-xs hover:border-slate-500 transition" data-prec="0.005" onclick="selectPrec(this)">
+                            ±0.005<br><span class="text-[10px] opacity-75 font-normal">어려움</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-4 text-center text-xs text-slate-300 leading-relaxed" id="setupPreviewBox">
+                    넓이를 입력하면 예상 정답 범위와 수의 성질이 표시됩니다
+                </div>
+
+                <button onclick="createRoom()" class="w-full py-4 rounded-xl font-black text-lg text-slate-950 bg-gradient-to-r from-amber-300 via-amber-400 to-rose-400 hover:brightness-110 shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2">
+                    <i data-lucide="play" class="w-5 h-5 fill-slate-950"></i>
+                    <span>방 개설 및 대결 관제 시작</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- SCREEN 3: Student Join Screen -->
+        <section class="screen max-w-lg mx-auto w-full" id="studentJoinScreen">
+            <div class="text-center mb-6">
+                <h2 class="text-2xl font-black title-gradient flex items-center justify-center gap-2">
+                    <i data-lucide="user-plus" class="w-6 h-6 text-teal-400"></i>
+                    학생 도전자 등록
+                </h2>
+                <p class="text-xs text-slate-400 mt-1">선생님이 알려주신 방 이름과 내 이름을 입력하세요.</p>
+            </div>
+
+            <div class="card p-6 flex flex-col gap-4 shadow-2xl mb-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">🏫 대결 방 이름 / 코드</label>
+                    <input class="w-full bg-slate-950/80 border-2 border-white/15 rounded-xl px-4 py-3 text-lg font-bold text-amber-300 outline-none focus:border-amber-400 transition"
+                           type="text" id="joinRoomId" placeholder="예: 3학년1반" maxlength="15"/>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">✏️ 내 이름 (또는 번호)</label>
+                    <input class="w-full bg-slate-950/80 border-2 border-white/15 rounded-xl px-4 py-3 text-lg font-bold text-white outline-none focus:border-amber-400 transition"
+                           type="text" id="joinStudentName" placeholder="예: 1번 김수학" maxlength="10"/>
+                </div>
+
+                <button onclick="joinRoom()" class="w-full py-4 rounded-xl font-black text-base text-slate-950 bg-gradient-to-r from-teal-300 via-emerald-400 to-amber-300 hover:brightness-110 shadow-lg shadow-teal-500/20 transition flex items-center justify-center gap-2 mt-2">
+                    <span>도전 시작하기</span>
+                    <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- SCREEN 4: Active Student Game Screen -->
+        <section class="screen w-full" id="gamePlayScreen">
+            <!-- Game Header -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div class="flex items-center gap-3 bg-teal-500/15 border border-teal-500/30 rounded-full px-4 py-2">
+                    <div class="w-8 h-8 rounded-full bg-teal-400 text-slate-950 font-black flex items-center justify-center text-sm shadow" id="playerAvatar">?</div>
+                    <span class="font-bold text-sm text-slate-100" id="playerNameText">—</span>
+                </div>
+
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <div class="bg-slate-950/60 border border-white/10 rounded-xl px-3 py-1.5 text-center">
+                        <div class="text-[10px] text-slate-400">목표 넓이</div>
+                        <div class="text-base font-black text-amber-400 mono-num" id="liveTarget">—</div>
+                    </div>
+                    <div class="bg-slate-950/60 border border-white/10 rounded-xl px-3 py-1.5 text-center">
+                        <div class="text-[10px] text-slate-400">내 시도 횟수</div>
+                        <div class="text-base font-black text-teal-400 mono-num" id="liveTries">0</div>
+                    </div>
+                    <div class="bg-slate-950/60 border border-white/10 rounded-xl px-3 py-1.5 text-center">
+                        <div class="text-[10px] text-slate-400">허용 오차</div>
+                        <div class="text-xs font-bold text-slate-300 mt-1 mono-num" id="livePrec">—</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-5">
+                <!-- Left: Visual Canvas & Range Search Bar -->
+                <div class="md:col-span-5 flex flex-col gap-5">
+                    <div class="card p-4 flex flex-col items-center justify-center text-center">
+                        <div class="text-xs text-slate-400 font-medium mb-2 flex items-center gap-1.5">
+                            <i data-lucide="square" class="w-4 h-4 text-amber-400"></i>
+                            정사각형 비교 시각화
+                        </div>
+                        <div class="relative w-full aspect-square max-w-[240px] bg-slate-950/80 rounded-2xl border border-white/10 flex items-center justify-center overflow-hidden p-2 shadow-inner">
+                            <canvas id="gameCanvas" width="240" height="240" class="w-full h-full object-contain"></canvas>
+                        </div>
+                        <div class="flex items-center justify-around w-full text-[11px] text-slate-400 mt-3 pt-2 border-t border-white/10">
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 border border-dashed border-amber-400 inline-block rounded-xs"></span> 목표 ($\sqrt{A}$)</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-teal-400 inline-block rounded-xs"></span> 내 추측 ($x$)</span>
+                        </div>
+                    </div>
+
+                    <div class="card p-4">
+                        <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                            <span class="font-semibold flex items-center gap-1">
+                                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-teal-400"></i>
+                                유효 탐색 범위 ($low < x < high$)
+                            </span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-950 border border-white/10 rounded-full overflow-hidden mb-2">
+                            <div class="h-full bg-gradient-to-r from-teal-400 to-amber-300 rounded-full transition-all duration-300" id="rangeBar" style="width: 100%;"></div>
+                        </div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-200 text-center mono-num bg-slate-950/60 py-1.5 rounded-lg border border-white/5" id="rangeNums">
+                            탐색 시작 전...
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Inputs & History Log -->
+                <div class="md:col-span-7 flex flex-col gap-5">
+                    <div class="card p-5 shadow-xl">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">📐 추측 한 변의 길이 ($x$)</label>
+                        <div class="flex gap-2 mb-3">
+                            <input class="flex-1 bg-slate-950/80 border-2 border-white/15 rounded-xl px-4 py-3 text-xl font-bold text-amber-300 outline-none focus:border-amber-400 transition mono-num"
+                                   type="number" id="guessInput" placeholder="예: 3.16" step="0.001" min="0"/>
+                            <button onclick="submitGuess()" class="px-6 py-3 rounded-xl font-black text-slate-950 bg-gradient-to-r from-amber-300 via-amber-400 to-rose-400 hover:brightness-110 active:scale-95 transition shadow-lg shadow-amber-500/20 whitespace-nowrap text-base">
+                                확인
+                            </button>
+                        </div>
+
+                        <!-- Feedback Banner -->
+                        <div class="p-3.5 rounded-xl border text-xs sm:text-sm font-bold text-center min-h-[48px] flex items-center justify-center transition-all duration-300 bg-white/5 border-white/10 text-slate-400" id="feedbackBox">
+                            한 변의 길이를 입력하고 확인을 누르세요 🔍
+                        </div>
+                    </div>
+
+                    <!-- Attempts History Log -->
+                    <div class="card p-5 shadow-xl flex-1 flex flex-col">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center justify-between">
+                            <span class="flex items-center gap-1.5"><i data-lucide="history" class="w-4 h-4 text-amber-400"></i> 내 시도 기록 (실시간 DB 기록)</span>
+                            <span class="text-[10px] text-slate-500 font-normal">최신순</span>
+                        </h3>
+
+                        <div class="overflow-y-auto max-h-56 pr-1 flex-1" id="histList">
+                            <div class="text-xs text-slate-500 text-center py-6">아직 시도 기록이 없습니다</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SCREEN 5: Teacher Control Room / Class Leaderboard -->
+        <section class="screen w-full" id="teacherDashboardScreen">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-6 bg-indigo-950/50 border border-indigo-500/30 p-4 rounded-2xl">
+                <div>
+                    <span class="text-[11px] font-bold text-indigo-400 uppercase tracking-widest">Active Match Room</span>
+                    <h2 class="text-2xl font-black text-amber-300 flex items-center gap-2">
+                        방: <span id="dashRoomId" class="mono-num text-white">-</span>
+                        <span class="text-xs px-2.5 py-1 bg-green-500/20 border border-green-400/40 text-green-300 rounded-full font-bold flex items-center gap-1">
+                            <span class="w-2 h-2 rounded-full bg-green-400 pulse-dot"></span>
+                            실시간 대결 진행 중
+                        </span>
+                    </h2>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-slate-900 border border-white/10 px-3 py-1.5 rounded-xl text-center">
+                        <div class="text-[10px] text-slate-400">목표 넓이</div>
+                        <div class="text-base font-black text-amber-400 mono-num" id="dashTarget">-</div>
+                    </div>
+                    <div class="bg-slate-900 border border-white/10 px-3 py-1.5 rounded-xl text-center">
+                        <div class="text-[10px] text-slate-400">참가 학생</div>
+                        <div class="text-base font-black text-teal-400 mono-num" id="dashStudentCount">0명</div>
+                    </div>
+                    <button onclick="toggleSheetModal()" class="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl shadow transition flex items-center gap-1">
+                        <i data-lucide="table" class="w-4 h-4"></i>
+                        <span>캔바시트 DB 보기</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mathematical Answer Reveal Banner -->
+            <div class="bg-amber-400/10 border border-amber-400/30 rounded-2xl p-4 text-center text-xs text-slate-200 leading-relaxed mb-6 shadow-lg" id="dashAnswerReveal">
+                정답 공개 계산 중...
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-5">
+                <!-- Leaderboard (7 cols) -->
+                <div class="md:col-span-7 card p-5 shadow-xl">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 mb-4 flex items-center justify-between">
+                        <span class="flex items-center gap-2"><i data-lucide="trophy" class="w-5 h-5 text-amber-400"></i> 실시간 순위표 (정답 성공 순)</span>
+                        <span class="text-[11px] text-slate-400 font-normal">자동 정렬됨</span>
+                    </h3>
+                    <div class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1" id="dashLeaderboard">
+                        <div class="text-xs text-slate-500 text-center py-10">참가자를 기다리는 중입니다...</div>
+                    </div>
+                </div>
+
+                <!-- Live Stream Feed (5 cols) -->
+                <div class="md:col-span-5 card p-5 shadow-xl flex flex-col">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 mb-4 flex items-center gap-2">
+                        <i data-lucide="activity" class="w-5 h-5 text-teal-400"></i>
+                        실시간 시도 피드
+                    </h3>
+                    <div class="space-y-2 max-h-[420px] overflow-y-auto pr-1 flex-1" id="dashLiveFeed">
+                        <div class="text-xs text-slate-500 text-center py-10">시도 기록이 들어오면 여기에 표시됩니다</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal: Canvas Sheet Database View (Full Screen Modal Table) -->
+    <div id="sheetModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center z-50 opacity-0 pointer-events-none transition-all duration-300 p-3 sm:p-6">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <!-- Modal Header -->
+            <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-950/60">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center font-bold">
+                        <i data-lucide="table" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                            캔바시트 DB — 실시간 수집 데이터
+                            <span class="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold" id="sheetRowCount">0 rows</span>
+                        </h3>
+                        <p class="text-xs text-slate-400">모든 학생들의 시도, 추측값, 오차, 타임스탬프가 데이터베이스 시트에 기록됩니다.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="exportToCSV()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                        <i data-lucide="download" class="w-4 h-4 text-amber-400"></i>
+                        <span>CSV 다운로드</span>
+                    </button>
+                    <button onclick="toggleSheetModal()" class="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl text-slate-400 hover:text-white transition">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Table Container -->
+            <div class="flex-1 overflow-auto p-4 bg-slate-950/40">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="bg-slate-800/80 text-slate-300 uppercase tracking-wider font-semibold border-b border-slate-700 sticky top-0 backdrop-blur-md">
+                            <th class="p-3"># ID</th>
+                            <th class="p-3">방 번호</th>
+                            <th class="p-3">학생 이름</th>
+                            <th class="p-3">시도 횟수</th>
+                            <th class="p-3">추측 한변 ($x$)</th>
+                            <th class="p-3">제곱 넓이 ($x^2$)</th>
+                            <th class="p-3">오차 ($x^2 - A$)</th>
+                            <th class="p-3">상태</th>
+                            <th class="p-3">기록 시간</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sheetTableBody" class="divide-y divide-slate-800/60 font-mono text-slate-300">
+                        <!-- Dynamically populated -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Footer -->
+            <div class="p-3 px-5 border-t border-slate-800 bg-slate-950/80 text-xs text-slate-400 flex items-center justify-between">
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-green-400 pulse-dot"></span>
+                    실시간 데이터베이스 동기화 중 (Firestore DB)
+                </span>
+                <span class="text-[11px]">CanvaSheet Realtime Database Engine v2.0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK Imports and App Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase Configuration & Authentication
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sqrt-speedrun-class';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+            apiKey: "AIzaSyDummyKeyForFallbackPurpose12345",
+            authDomain: `${appId}.firebaseapp.com`,
+            projectId: appId,
+            storageBucket: `${appId}.appspot.com`
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+        let isAudioEnabled = true;
+        let audioCtx = null;
+
+        // Application State
+        window.G = {
+            roomId: '',
+            studentName: '',
+            target: 10,
+            precision: 0.1,
+            tries: 0,
+            low: 0,
+            high: 11,
+            startTime: 0,
+            isSolved: false,
+            allRecords: [],
+            activeRooms: []
+        };
+
+        window.playTone = function(type) {
+            if (!isAudioEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+                if (type === 'small') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(280, now);
+                    osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.12);
+                    osc.start(now); osc.stop(now + 0.12);
+                } else if (type === 'big') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(260, now + 0.12);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.12);
+                    osc.start(now); osc.stop(now + 0.12);
+                } else if (type === 'win') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.setValueAtTime(659.25, now + 0.08);
+                    osc.frequency.setValueAtTime(783.99, now + 0.16);
+                    osc.frequency.setValueAtTime(1046.50, now + 0.24);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.5);
+                    osc.start(now); osc.stop(now + 0.5);
+                }
+            } catch (e) { console.debug('Audio error:', e); }
+        };
+
+        window.toggleSound = function() {
+            isAudioEnabled = !isAudioEnabled;
+            const btn = document.getElementById('soundToggle');
+            btn.innerHTML = isAudioEnabled ? '<i data-lucide="volume-2" class="w-4 h-4"></i>' : '<i data-lucide="volume-x" class="w-4 h-4 text-rose-400"></i>';
+            lucide.createIcons();
+        };
+
+        window.showToast = function(msg, isError = false) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast-msg flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-xl border backdrop-blur-md ${
+                isError ? 'bg-rose-500/90 text-white border-rose-400/50' : 'bg-amber-400/90 text-slate-950 border-amber-300'
+            }`;
+            toast.innerHTML = `<i data-lucide="${isError ? 'alert-triangle' : 'info'}" class="w-4 h-4 shrink-0"></i> <span>${msg}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+            setTimeout(() => { if (toast.parentNode) toast.remove(); }, 3000);
+        };
+
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.warn("Auth fallback:", err);
+                await signInAnonymously(auth);
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                listenToPublicData();
+            }
+        });
+
+        // RULE 1 Path helper: /artifacts/{appId}/public/data/{collectionName}
+        function getPublicCollection(collectionName) {
+            return collection(db, 'artifacts', appId, 'public', 'data', collectionName);
+        }
+
+        function listenToPublicData() {
+            if (!currentUser) return;
+
+            // Listen to Rooms
+            const roomsRef = getPublicCollection('sqrt_rooms');
+            onSnapshot(roomsRef, (snapshot) => {
+                const rooms = [];
+                snapshot.forEach(doc => {
+                    rooms.push({ id: doc.id, ...doc.data() });
+                });
+                G.activeRooms = rooms;
+                renderActiveRooms();
+            }, (error) => console.error("Rooms snapshot error:", error));
+
+            // Listen to Canvas Sheet Records Database
+            const recordsRef = getPublicCollection('sqrt_records');
+            onSnapshot(recordsRef, (snapshot) => {
+                const recs = [];
+                snapshot.forEach(doc => {
+                    recs.push({ id: doc.id, ...doc.data() });
+                });
+                G.allRecords = recs;
+                renderSheetTable();
+                if (G.roomId) {
+                    renderTeacherDashboard();
+                }
+            }, (error) => console.error("Records snapshot error:", error));
+        }
+
+        window.show = function(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            lucide.createIcons();
+        };
+
+        window.goHome = function() {
+            G.roomId = '';
+            document.getElementById('roomBadge').classList.add('hidden');
+            show('homeScreen');
+        };
+
+        window.selectPrec = function(btn) {
+            document.querySelectorAll('.prec-btn').forEach(b => {
+                b.className = 'prec-btn p-2.5 rounded-xl border-2 border-white/15 bg-white/5 text-slate-400 font-bold text-xs hover:border-slate-500 transition';
+            });
+            btn.className = 'prec-btn selected p-2.5 rounded-xl border-2 border-amber-400 bg-amber-400/15 text-amber-300 font-bold text-xs transition';
+            G.precision = parseFloat(btn.dataset.prec);
+            updateSetupPreview();
+        };
+
+        const setupInput = document.getElementById('setupTargetInput');
+        if (setupInput) {
+            setupInput.addEventListener('input', updateSetupPreview);
+        }
+
+        function isPerfectSquareArea(t) {
+            const r = Math.sqrt(t);
+            return Math.abs(r - Math.round(r)) < 1e-9;
+        }
+
+        function updateSetupPreview() {
+            const v = parseFloat(document.getElementById('setupTargetInput').value);
+            const box = document.getElementById('setupPreviewBox');
+            if (!v || v <= 0) {
+                box.innerHTML = '넓이를 입력하면 예상 정답 범위와 수의 성질이 표시됩니다';
+                return;
+            }
+            const exact = Math.sqrt(v);
+            const lo = (exact - G.precision).toFixed(4);
+            const hi = (exact + G.precision).toFixed(4);
+            box.innerHTML = `정답 오차 범위: <strong class="text-amber-300 mono-num">${lo} ~ ${hi}</strong><br>
+                실제 $\\sqrt{${v}} = $ <strong class="text-amber-300 mono-num">${exact.toFixed(6)}...</strong><br>
+                <span class="text-slate-300 text-[11px] mt-1 inline-block">
+                    ${isPerfectSquareArea(v) ? '✅ 완전제곱수 — 유리수 정답' : '⚠️ 무리수 — 순환하지 않는 무한소수'}
+                </span>`;
+        }
+
+        window.createRoom = async function() {
+            if (!currentUser) { showToast('데이터베이스 접속 중입니다. 잠시 후 시도하세요.', true); return; }
+            const rId = document.getElementById('setupRoomId').value.trim() || 'Class101';
+            const targetVal = parseFloat(document.getElementById('setupTargetInput').value);
+            if (!targetVal || targetVal <= 0 || targetVal > 10000) {
+                showToast('목표 넓이는 1~10000 사이 숫자여야 합니다!', true);
+                return;
+            }
+
+            G.roomId = rId;
+            G.target = targetVal;
+
+            try {
+                const roomDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sqrt_rooms', rId);
+                await setDoc(roomDocRef, {
+                    roomId: rId,
+                    target: targetVal,
+                    precision: G.precision,
+                    createdAt: Date.now()
+                });
+
+                document.getElementById('roomBadge').classList.remove('hidden');
+                document.getElementById('roomBadgeCode').textContent = rId;
+                renderTeacherDashboard();
+                show('teacherDashboardScreen');
+                showToast(`방 [${rId}] 개설 완료! 학생들이 대결에 입장 가능합니다.`);
+            } catch (err) {
+                console.error("Error creating room:", err);
+                showToast("방 개설 중 오류가 발생했습니다.", true);
+            }
+        };
+
+        window.joinRoom = async function() {
+            if (!currentUser) { showToast('데이터베이스 접속 중입니다.', true); return; }
+            const rId = document.getElementById('joinRoomId').value.trim();
+            const sName = document.getElementById('joinStudentName').value.trim();
+
+            if (!rId) { showToast('방 이름/코드를 입력해주세요.', true); return; }
+            if (!sName) { showToast('학생 이름을 입력해주세요.', true); return; }
+
+            // Fetch room data
+            try {
+                const roomDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sqrt_rooms', rId);
+                const roomSnap = await getDoc(roomDocRef);
+
+                if (!roomSnap.exists()) {
+                    showToast(`[${rId}] 방을 찾을 수 없습니다. 방 이름을 확인하세요.`, true);
+                    return;
+                }
+
+                const roomData = roomSnap.data();
+                G.roomId = rId;
+                G.studentName = sName;
+                G.target = roomData.target;
+                G.precision = roomData.precision || 0.1;
+                G.tries = 0;
+                G.low = 0;
+                G.high = G.target + 1;
+                G.startTime = Date.now();
+                G.isSolved = false;
+
+                document.getElementById('roomBadge').classList.remove('hidden');
+                document.getElementById('roomBadgeCode').textContent = rId;
+                document.getElementById('playerAvatar').textContent = sName.charAt(0).toUpperCase();
+                document.getElementById('playerNameText').textContent = sName;
+                document.getElementById('liveTarget').textContent = G.target;
+                document.getElementById('liveTries').textContent = '0';
+                document.getElementById('livePrec').textContent = '±' + G.precision;
+                document.getElementById('rangeNums').textContent = '탐색 시작 전...';
+                document.getElementById('rangeBar').style.width = '100%';
+                document.getElementById('histList').innerHTML = '<div class="text-xs text-slate-500 text-center py-6">아직 시도 기록이 없습니다</div>';
+                document.getElementById('guessInput').value = '';
+
+                setFB('idle', '한 변의 길이를 입력하고 확인을 누르세요 🔍');
+                drawCanvas(0, false);
+
+                show('gamePlayScreen');
+                setTimeout(() => document.getElementById('guessInput').focus(), 200);
+            } catch (err) {
+                console.error("Error joining room:", err);
+                showToast("방 입장 중 오류가 발생했습니다.", true);
+            }
+        };
+
+        window.submitGuess = async function() {
+            if (G.isSolved) { showToast('이미 정답을 맞추셨습니다!'); return; }
+            const input = document.getElementById('guessInput');
+            const val = parseFloat(input.value);
+            if (isNaN(val) || val <= 0) {
+                showToast('0보다 큰 양수를 입력해주세요!', true);
+                return;
+            }
+
+            G.tries++;
+            document.getElementById('liveTries').textContent = G.tries;
+
+            const exact = Math.sqrt(G.target);
+            const area = parseFloat((val * val).toFixed(6));
+            const areaDiff = parseFloat((area - G.target).toFixed(6));
+            const lenDiff = Math.abs(val - exact);
+            const isCorrect = lenDiff <= G.precision;
+
+            if (area < G.target) G.low = Math.max(G.low, val);
+            if (area > G.target) G.high = Math.min(G.high, val);
+            updateRange();
+
+            const status = isCorrect ? 'OK' : (areaDiff < 0 ? 'TOO_SMALL' : 'TOO_BIG');
+
+            // Save attempt record to Realtime Database
+            if (currentUser) {
+                try {
+                    const recordsRef = getPublicCollection('sqrt_records');
+                    await addDoc(recordsRef, {
+                        roomId: G.roomId,
+                        studentName: G.studentName,
+                        guessVal: val,
+                        areaVal: area,
+                        diffVal: areaDiff,
+                        status: status,
+                        tries: G.tries,
+                        target: G.target,
+                        timeTaken: parseFloat(((Date.now() - G.startTime) / 1000).toFixed(1)),
+                        timestamp: Date.now()
+                    });
+                } catch (err) {
+                    console.error("Error adding record to Firestore:", err);
+                }
+            }
+
+            addHist(G.tries, val, area, status);
+            drawCanvas(val, isCorrect);
+
+            if (isCorrect) {
+                G.isSolved = true;
+                const timeSec = ((Date.now() - G.startTime) / 1000).toFixed(1);
+                playTone('win');
+                setFB('ok', '🎉 정답! 목표 넓이 ' + G.target + ' 완성!');
+                setTimeout(() => showClear(val, area, timeSec), 400);
+            } else if (areaDiff < 0) {
+                playTone('small');
+                setFB('small', '📈 더 큰 수를 입력하세요! (넓이 ' + area.toFixed(4) + ' < ' + G.target + ')');
+            } else {
+                playTone('big');
+                setFB('big', '📉 더 작은 수를 입력하세요! (넓이 ' + area.toFixed(4) + ' > ' + G.target + ')');
+            }
+
+            input.value = '';
+            input.focus();
+        };
+
+        function updateRange() {
+            const total = G.target + 1;
+            const range = G.high - G.low;
+            const pct = Math.min(100, Math.max(2, (range / total) * 100));
+            document.getElementById('rangeBar').style.width = pct + '%';
+            const lo = G.low === 0 ? '0' : G.low.toFixed(3);
+            const hi = G.high === G.target + 1 ? '상한선' : G.high.toFixed(3);
+            document.getElementById('rangeNums').textContent = `${lo} < 정답 < ${hi}`;
+        }
+
+        function addHist(n, side, area, status) {
+            const list = document.getElementById('histList');
+            if (n === 1) list.innerHTML = '';
+
+            const arrow = status === 'TOO_SMALL' ? '⬆️ 더 크게' : status === 'TOO_BIG' ? '⬇️ 더 작게' : '✅ 정답!';
+            const bgClass = status === 'TOO_SMALL' ? 'bg-teal-500/10 border-teal-500/30 text-teal-300' :
+                            status === 'TOO_BIG' ? 'bg-rose-500/10 border-rose-500/30 text-rose-300' :
+                            'bg-amber-400/20 border-amber-400/50 text-amber-300';
+
+            const item = document.createElement('div');
+            item.className = `flex items-center justify-between p-2.5 rounded-xl border text-xs font-mono mb-2 ${bgClass}`;
+            item.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <span class="font-bold text-slate-400">#${n}</span>
+                    <span>변=${side.toFixed(3)}</span>
+                </div>
+                <div class="text-slate-300">넓이=${area.toFixed(3)}</div>
+                <div class="font-bold font-sans text-[11px]">${arrow}</div>
+            `;
+            list.prepend(item);
+        }
+
+        function setFB(type, msg) {
+            const el = document.getElementById('feedbackBox');
+            let cls = 'p-3.5 rounded-xl border text-xs sm:text-sm font-bold text-center min-h-[48px] flex items-center justify-center transition-all duration-300 ';
+            if (type === 'small') cls += 'bg-teal-500/15 border-teal-500/30 text-teal-300';
+            else if (type === 'big') cls += 'bg-rose-500/15 border-rose-500/30 text-rose-300';
+            else if (type === 'ok') cls += 'bg-amber-400/20 border-amber-400/50 text-amber-300 shadow-lg';
+            else cls += 'bg-white/5 border-white/10 text-slate-400';
+
+            el.className = cls;
+            el.textContent = msg;
+        }
+
+        function drawCanvas(side, isOk) {
+            const cv = document.getElementById('gameCanvas');
+            const ctx = cv.getContext('2d');
+            const W = cv.width, H = cv.height;
+            ctx.clearRect(0, 0, W, H);
+
+            if (side <= 0) {
+                ctx.fillStyle = 'rgba(255,255,255,.04)';
+                ctx.strokeStyle = 'rgba(255,255,255,.08)';
+                ctx.lineWidth = 2;
+                ctx.roundRect(16, 16, W - 32, H - 32, 8);
+                ctx.fill(); ctx.stroke();
+
+                ctx.fillStyle = 'rgba(255,255,255,.3)';
+                ctx.font = '12px Noto Sans KR, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('변의 길이를 입력하세요', W / 2, H / 2);
+                return;
+            }
+
+            const maxSide = Math.sqrt(G.target) * 1.5;
+            const ratio = Math.min(side / maxSide, 1.2);
+            const pad = 16, maxPx = W - pad * 2;
+            const sz = Math.min(maxPx, maxPx * ratio);
+            const x = (W - sz) / 2, y = (H - sz) / 2;
+
+            // Target Outline
+            const tPx = maxPx * (Math.sqrt(G.target) / maxSide);
+            const tx = (W - tPx) / 2, ty = (H - tPx) / 2;
+            ctx.strokeStyle = 'rgba(249,212,35,.5)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(tx, ty, tPx, tPx);
+            ctx.setLineDash([]);
+
+            // Guessed Square Fill
+            const g = ctx.createLinearGradient(x, y, x + sz, y + sz);
+            if (isOk) {
+                g.addColorStop(0, 'rgba(249,212,35,.6)');
+                g.addColorStop(1, 'rgba(255,78,80,.6)');
+            } else {
+                g.addColorStop(0, 'rgba(78,205,196,.35)');
+                g.addColorStop(1, 'rgba(78,205,196,.1)');
+            }
+
+            ctx.fillStyle = g;
+            ctx.strokeStyle = isOk ? '#f9d423' : '#4ecdc4';
+            ctx.lineWidth = 2;
+            ctx.roundRect(x, y, sz, sz, 4);
+            ctx.fill(); ctx.stroke();
+
+            // Text Overlays
+            ctx.fillStyle = isOk ? '#f9d423' : '#4ecdc4';
+            ctx.font = 'bold 11px JetBrains Mono, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('x = ' + side, W / 2, Math.min(y + sz + 16, H - 4));
+
+            ctx.fillStyle = 'rgba(255,255,255,.8)';
+            ctx.font = '11px JetBrains Mono, monospace';
+            ctx.fillText('x² ≈ ' + (side * side).toFixed(2), W / 2, H / 2);
+        }
+
+        function showClear(side, area, timeSec) {
+            const exact = Math.sqrt(G.target);
+            const isInt = isPerfectSquareArea(G.target);
+            const irrMsg = isInt
+                ? `넓이 ${G.target}의 제곱근은 정확히 <strong>${Math.round(exact)}</strong> (유리수)`
+                : `√${G.target} = <strong>${exact.toFixed(10)}...</strong><br>끝없이 이어지는 <strong>무리수</strong>입니다!`;
+
+            document.getElementById('clEmoji').textContent = G.tries <= 3 ? '🏆' : G.tries <= 6 ? '🥇' : '🎉';
+            document.getElementById('clName').textContent = G.studentName + '님 정답!';
+            document.getElementById('clMsg').textContent = `${timeSec}초 소요 · 캔바시트 DB 자동 기록 완료`;
+            document.getElementById('clTries').textContent = G.tries;
+            document.getElementById('clMath').innerHTML = `${side} × ${side} ≈ ${area.toFixed(4)}<br>${irrMsg}`;
+
+            const overlay = document.getElementById('overlay');
+            const card = document.getElementById('clearCard');
+            overlay.classList.remove('pointer-events-none');
+            overlay.classList.add('opacity-100');
+            card.classList.remove('scale-95');
+            card.classList.add('scale-100');
+
+            try { confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } }); } catch (e) {}
+        }
+
+        window.closeOverlay = function(targetScreen) {
+            const overlay = document.getElementById('overlay');
+            const card = document.getElementById('clearCard');
+            overlay.classList.remove('opacity-100');
+            overlay.classList.add('pointer-events-none');
+            card.classList.remove('scale-100');
+            card.classList.add('scale-95');
+
+            if (targetScreen === 'rank') {
+                renderTeacherDashboard();
+                show('teacherDashboardScreen');
+            } else if (targetScreen === 'sheet') {
+                toggleSheetModal();
+            }
+        };
+
+        function renderActiveRooms() {
+            const container = document.getElementById('activeRoomsList');
+            document.getElementById('roomCountText').textContent = `${G.activeRooms.length}개 개설됨`;
+
+            if (G.activeRooms.length === 0) {
+                container.innerHTML = '<div class="text-xs text-slate-500 text-center py-4">개설된 방이 없습니다. 선생님 모드에서 방을 개설해보세요!</div>';
+                return;
+            }
+
+            container.innerHTML = G.activeRooms.map(r => `
+                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-white/5 hover:border-amber-400/30 transition cursor-pointer" onclick="quickJoin('${r.roomId}')">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-dot"></span>
+                        <div>
+                            <div class="font-bold text-sm text-white">${r.roomId}</div>
+                            <div class="text-[10px] text-slate-400">목표 넓이 A = ${r.target} (오차 ±${r.precision})</div>
+                        </div>
+                    </div>
+                    <button class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition">
+                        입장하기
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        window.quickJoin = function(rId) {
+            document.getElementById('joinRoomId').value = rId;
+            show('studentJoinScreen');
+            setTimeout(() => document.getElementById('joinStudentName').focus(), 200);
+        };
+
+        function renderTeacherDashboard() {
+            if (!G.roomId) return;
+
+            document.getElementById('dashRoomId').textContent = G.roomId;
+            document.getElementById('dashTarget').textContent = G.target;
+
+            const roomRecords = G.allRecords.filter(r => r.roomId === G.roomId);
+            
+            // Group solved players by student
+            const studentSolves = {};
+            const allStudents = new Set();
+
+            roomRecords.forEach(r => {
+                allStudents.add(r.studentName);
+                if (r.status === 'OK') {
+                    if (!studentSolves[r.studentName] || r.tries < studentSolves[r.studentName].tries) {
+                        studentSolves[r.studentName] = r;
+                    }
+                }
+            });
+
+            document.getElementById('dashStudentCount').textContent = `${allStudents.size}명`;
+
+            const exact = Math.sqrt(G.target);
+            const isInt = isPerfectSquareArea(G.target);
+            document.getElementById('dashAnswerReveal').innerHTML = `
+                정답 공개: $\\sqrt{${G.target}} =$ <strong class="text-amber-300 mono-num">${exact.toFixed(8)}...</strong><br>
+                ${isInt ? `✅ ${G.target}은 완전제곱수 $\\rightarrow$ <strong class="text-amber-300">${Math.round(exact)}</strong>` : `⚠️ 무리수 $\\rightarrow$ 순환하지 않는 무한소수`}`;
+
+            // Sort leaderboard
+            const sortedSolves = Object.values(studentSolves).sort((a, b) => a.tries - b.tries || a.timeTaken - b.timeTaken);
+
+            const leaderboardEl = document.getElementById('dashLeaderboard');
+            if (sortedSolves.length === 0) {
+                leaderboardEl.innerHTML = '<div class="text-xs text-slate-500 text-center py-10">아직 정답을 맞춘 학생이 없습니다</div>';
+            } else {
+                const medals = ['🥇', '🥈', '🥉'];
+                leaderboardEl.innerHTML = sortedSolves.map((s, i) => `
+                    <div class="p-3 rounded-2xl bg-slate-900/90 border border-white/10 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">${medals[i] || '🎖️'}</span>
+                            <div>
+                                <div class="font-bold text-sm text-amber-300">${s.studentName}</div>
+                                <div class="text-[10px] text-slate-400">⏱ ${s.timeTaken}초 소요</div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-lg font-black text-emerald-400 mono-num">${s.tries}회</span>
+                            <span class="text-[10px] text-slate-400 block">정답 성공</span>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Live Feed
+            const sortedFeed = [...roomRecords].sort((a, b) => b.timestamp - a.timestamp).slice(0, 15);
+            const feedEl = document.getElementById('dashLiveFeed');
+            if (sortedFeed.length === 0) {
+                feedEl.innerHTML = '<div class="text-xs text-slate-500 text-center py-10">실시간 피드가 없습니다</div>';
+            } else {
+                feedEl.innerHTML = sortedFeed.map(f => `
+                    <div class="p-2.5 rounded-xl bg-slate-950/60 border border-white/5 flex items-center justify-between text-xs">
+                        <div>
+                            <span class="font-bold text-slate-200">${f.studentName}</span>
+                            <span class="text-[11px] text-slate-400 ml-1">추측: <strong class="mono-num text-amber-300">${f.guessVal}</strong></span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
+                            f.status === 'OK' ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30' :
+                            f.status === 'TOO_SMALL' ? 'bg-teal-500/20 text-teal-300' : 'bg-rose-500/20 text-rose-300'
+                        }">
+                            ${f.status === 'OK' ? '🎉 정답' : f.status === 'TOO_SMALL' ? '⬆️ 작음' : '⬇️ 큼'}
+                        </span>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function renderSheetTable() {
+            const body = document.getElementById('sheetTableBody');
+            document.getElementById('sheetRowCount').textContent = `${G.allRecords.length} rows`;
+
+            if (G.allRecords.length === 0) {
+                body.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-500">수집된 데이터베이스 기록이 없습니다.</td></tr>`;
+                return;
+            }
+
+            const sorted = [...G.allRecords].sort((a, b) => b.timestamp - a.timestamp);
+            body.innerHTML = sorted.map((r, idx) => `
+                <tr class="hover:bg-slate-800/40 transition">
+                    <td class="p-3 text-slate-500">#${r.id ? r.id.substring(0, 5) : idx + 1}</td>
+                    <td class="p-3 font-bold text-indigo-300">${r.roomId || '-'}</td>
+                    <td class="p-3 font-bold text-slate-100">${r.studentName}</td>
+                    <td class="p-3 text-amber-300 font-bold">${r.tries}회</td>
+                    <td class="p-3 text-teal-300">${r.guessVal}</td>
+                    <td class="p-3 text-slate-200">${r.areaVal}</td>
+                    <td class="p-3 ${r.diffVal > 0 ? 'text-rose-400' : 'text-teal-400'}">${r.diffVal > 0 ? '+' : ''}${r.diffVal}</td>
+                    <td class="p-3 font-sans">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
+                            r.status === 'OK' ? 'bg-amber-400/20 text-amber-300' : 'bg-slate-800 text-slate-400'
+                        }">${r.status}</span>
+                    </td>
+                    <td class="p-3 text-[11px] text-slate-400">${new Date(r.timestamp).toLocaleTimeString()}</td>
+                </tr>
+            `).join('');
+        }
+
+        window.toggleSheetModal = function() {
+            const modal = document.getElementById('sheetModal');
+            if (modal.classList.contains('opacity-100')) {
+                modal.classList.remove('opacity-100');
+                modal.classList.add('pointer-events-none');
+            } else {
+                renderSheetTable();
+                modal.classList.remove('pointer-events-none');
+                modal.classList.add('opacity-100');
+            }
+        };
+
+        window.exportToCSV = function() {
+            if (G.allRecords.length === 0) {
+                showToast('다운로드할 데이터가 없습니다.', true);
+                return;
+            }
+
+            let csv = 'ID,Room,Student,Tries,GuessX,AreaX2,Diff,Status,TimeTakenSec,Timestamp\n';
+            G.allRecords.forEach((r, idx) => {
+                csv += `"${r.id || idx}","${r.roomId}","${r.studentName}",${r.tries},${r.guessVal},${r.areaVal},${r.diffVal},"${r.status}",${r.timeTaken || 0},"${new Date(r.timestamp).toISOString()}"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sqrt_speedrun_canvas_sheet_${Date.now()}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('캔바시트 CSV 파일이 다운로드 되었습니다!');
+        };
+
+        window.onload = function() {
+            lucide.createIcons();
+            initAuth();
+        };
+    </script>
+</body>
+</html>
